@@ -37,6 +37,92 @@ Key references:
 
 ---
 
+## The content file: `src/actions.json`
+
+**All of the activity's content lives in `src/actions.json`.** The code contains no situations of its own. The file is imported at build time rather than fetched, because a LAMP activity ships as a single inlined HTML file with nothing to fetch from.
+
+Changing what the activity asks means editing that file. Adding a new backdrop or a new object on the road means writing a component and adding one line to `src/components/registry.ts`.
+
+### Structure
+
+```jsonc
+[
+  {
+    "category": "Vehicles",          // what the participant picks from
+    "options": [
+      {
+        "id": "bus_stopping",        // written into the results payload
+        "display": "Bus (Stopping)", // human label; not shown anywhere yet
+        "scene": "road-normal",      // key into the scene registry
+        "buttons": [
+          { "text": "Continue",  "color": "Green" },
+          { "text": "Slow Down", "color": "Yellow" },
+          { "text": "Stop",      "color": "Red", "correct": true }
+        ],
+        "animations": [
+          "0 Asset SchoolBus Load Zoom",
+          "1 Asset SchoolBus Animate amber",
+          "3 Asset SchoolBus Animate sign",
+          "5 End"
+        ]
+      }
+    ]
+  }
+]
+```
+
+| Field | Notes |
+|-------|-------|
+| `category` | Shown on the picker. One category is chosen per session and every trial is drawn from it. |
+| `id` | Must be unique. Appears as `option` in `temporal_slices` and as a key in `by_option`. |
+| `display` | Reserved for a future per-option picker. Currently unused. |
+| `scene` | Must be a key in `SCENES`. An unknown scene renders a visible placeholder rather than a blank stage. |
+| `buttons` | Rendered left to right, exactly as written. `text` is used verbatim — it is **not** run through i18n, so button labels are whatever language the file is written in. |
+| `color` | `Green` (#1E8E4E), `Yellow` (#E8A200) or `Red` (#D52027) — the activity's existing palette. Any other value falls back to a neutral gray. |
+| `correct` | Put it on the button(s) that count as a correct answer. More than one may be marked; any of them scores as correct. An option with none marked can never be answered correctly. |
+
+### The animation language
+
+Each line is `<seconds> <Action> [<Action Data>]`. Seconds may be fractional and are measured from the start of the trial. Lines may be written in any order; they are sorted by timestamp on load, and lines with the same timestamp keep their written order. The dashboard's scenario editor always keeps them in time order.
+
+| Line | Effect |
+|------|--------|
+| `<t> Asset <Name> Load` | Put `<Name>` on the stage at full size, in its registered initial state. |
+| `<t> Asset <Name> Load Zoom` | Same, but the asset zooms in from the distance over ~620ms, as though you were driving up to it. |
+| `<t> Asset <Name> Animate <state>` | Change an already-loaded asset's state. The state string is passed straight to the component. |
+| `<t> Asset <Name> Load … Location <x> <y> Size <s>` | Optional placement on Load (either part may be left out; any order after `Load`). Defaults are `Location 0 0` and `Size 1`. |
+| `<t> Asset <Name> Location <x> <y> <d>` | Glide an on-screen asset to a new location over `<d>` seconds (`0` = jump). |
+| `<t> Asset <Name> Size <s> <d>` | Resize an on-screen asset to `<s>` over `<d>` seconds (`0` = jump). `<s>` must be above 0. |
+| `<t> Asset <Name> Unload` | Take the asset off the stage. `<t> Unload <Name>` is accepted as a shorthand. |
+| `<t> Scene <name>` | Swap the backdrop mid-trial. |
+| `<t> End` | Open the response window. The buttons unlock, the prompt changes, and the decision clock starts. |
+
+**Location and size.**
+- **Location** is an offset from where the asset is normally drawn, in scene units. The scene is 500 × 400, so `x = 1` moves the asset 1/500 of the width right, and `y = 1` moves it 1/400 of the height **up**.
+- **Size** scales the whole asset (the Pedestrian's sidewalk and crossing included) around its anchor, the point where it meets the road (`anchor` in `registry.ts`), so a resized asset stays on the tarmac.
+- Anything moved or grown past the edge of the scene is clipped.
+- Location and Size glide at a constant speed and run independently of each other, of state changes, and of a Load's zoom. A Location step can move a pedestrian across the road while they walk.
+- Unloading an asset forgets its placement; loading it again starts from the Load line's values.
+
+A line that cannot be parsed — an unknown action, a missing argument, a non-numeric timestamp, an asset that is not in the registry — is skipped with a `console.warn` naming the option and the offending line. The rest of the timeline still plays, so a typo costs one step rather than the session.
+
+An option with **no `End` line** would leave the participant unable to answer. Rather than hang, the window opens once the last step has played, and a warning is logged.
+
+### Registry
+
+`src/components/registry.ts` maps the names used in the file onto components.
+
+| Registry | Keys at present |
+|----------|-----------------|
+| `SCENES` | `road-normal` → `scenes/RoadNormal.tsx` (two-way road); `road-single-lane` → `scenes/RoadSingleLane.tsx` (driver's POV centred in their own lane of an ordinary two-lane US road: double yellow centre line and the oncoming lane to the left, white edge line and a narrow shoulder to the right, utility poles along the far side); `road-intersection` (the same road with a cross street ahead and a stop line across our lane); `road-multi-lane` (the same geometry with both lanes running our way: dashed white lane line, yellow left edge, so the right-hand lane can be closed) |
+| `ASSETS` | `SchoolBus` (states `driving`, `amber`, `sign`), `TrafficSignal` (`green`, `yellow`, `red`, `flashing-yellow`), `Pedestrian` (`waiting`; `crossing`, which steps onto the crosswalk and keeps walking in place), `PoliceCar` (a generic black-and-white Ford Police Interceptor Utility; `driving`; `lights`, flashing in the lane ahead; `pulled-over`, glides onto the shoulder with lights flashing), `ConstructionZone` (`slow`, `stop` — the flagger's paddle turns over between them), `Deer` (`roadside`; `crossing`, which bounds into the lane and keeps running in place), `RailroadCrossing` (`idle`; `flashing`; `gates`, which lowers the arm across the lane), `CarRed` / `CarBlue` / `CarWhite` / `CarPurple` (one sedan in four paints; rear view in the lane ahead: `driving`, `braking`, `signal-left`, `signal-right`, `hazards`; side view: `cross`, on the cross street of `road-intersection`, moved in with `Location`; `driveway`, waiting in a driveway on the right; `pulling-out`, pulls out across our lane), `Ambulance` (`driving`, `lights`, `pulled-over`, as the police car), `TowTruck` (`driving`; `pulled-over`, on the shoulder with amber lights), `StopSign`, `YieldSign` (at the corner of `road-intersection`), `StopAheadSign`, `ReducedSpeedSign`, `SchoolZoneSign` (`flashing`, `dark` — its beacons), `MergeSign`, `DoNotEnterSign`, `RoadWorkAheadSign`, `WorkZoneSpeedSign`, `DetourSign`, `EndRoadWorkSign` (on the right shoulder; one state, `standing`, unless noted), `Cones` (a taper closing the right lane of `road-multi-lane`), `ArrowBoard` (`merge-left`, flashing, at the end of the taper), `Ball` (`roadside`; `rolling`, rolls into the lane), `Child` (`roadside`; `running`, runs into the lane), `Jogger`, `Cyclist` (on the shoulder ahead), `Debris` (a fallen branch across the lane) |
+
+Each asset name can be on the stage only once at a time. Where one drawing is needed more than once — the car in different paints, the sign with different faces — it is registered under several names, so two cars can share a scene without any aliasing in the timeline.
+
+An asset entry declares its `initialState` and may supply an `Overlay` as well as `Svg`, for assets that are not purely SVG — `TrafficSignal` draws its mast in SVG and its signal head as SimpleRT's `TrafficLight` component on a DOM layer above the stage.
+
+---
+
 This document describes the data emitted by the Stop Time activity via `postMessage` when the game ends. The payload is a JSON string with the following top-level structure.
 
 ## Top-Level Fields

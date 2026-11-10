@@ -7,8 +7,15 @@ import React from "react";
  * component, rendered as a DOM overlay on top of the stage so both activities
  * show the participant the same light. This SVG only supplies the pole and arm
  * that put it over the road.
+ *
+ *   green           → CONTINUE
+ *   yellow, red     → STOP
+ *   flashing-yellow → SLOW DOWN (proceed with caution)
+ *
+ * TrafficLight itself only knows steady lamps, so flashing-yellow is shown as
+ * its yellow lamp with a blink applied from outside (.st-signal-flashing).
  */
-export type SignalState = "green" | "yellow" | "red";
+export type SignalState = "green" | "yellow" | "red" | "flashing-yellow";
 
 const POLE = "#6B6F76";
 const POLE_DARK = "#4A4E55";

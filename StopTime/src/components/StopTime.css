@@ -118,6 +118,116 @@
 .st-flash-a { animation: st-blink 1s steps(1, end) infinite; }
 .st-flash-b { animation: st-blink 1s steps(1, end) infinite; animation-delay: 0.5s; }
 
+/* ── Pedestrian walk cycle ──────────────────────────── */
+/* Limbs swing from the top of their own box (hip or shoulder). The two
+   phases are half a stride apart, and each arm swings with the opposite leg. */
+@keyframes st-swing {
+  from { transform: rotate(22deg); }
+  to { transform: rotate(-22deg); }
+}
+@keyframes st-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2.5px); }
+}
+.st-walk-limb {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: st-swing 0.45s ease-in-out infinite alternate;
+}
+.st-walk-b { animation-delay: -0.45s; }
+.st-walk-body { animation: st-bob 0.225s ease-in-out infinite alternate; }
+
+/* ── Deer gallop ────────────────────────────────────── */
+/* The pedestrian's walk cycle, run faster, with a deeper bound. */
+.st-gallop { animation-duration: 0.22s; }
+.st-gallop.st-walk-b { animation-delay: -0.22s; }
+.st-gallop-body { animation-duration: 0.11s; }
+
+/* ── Child running ──────────────────────────────────── */
+/* The pedestrian's walk cycle, run quicker, with a bigger bounce. */
+.st-child-run { animation-duration: 0.28s; }
+.st-child-run.st-walk-b { animation-delay: -0.28s; }
+.st-child-run-body { animation-duration: 0.14s; }
+
+/* ── Jogger ─────────────────────────────────────────── */
+/* Seen from behind, each foot kicks up in turn: the leg shortens from the
+   hip, half a stride apart, while the bent arms pump against the legs. */
+@keyframes st-jog-kick {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.72); }
+}
+@keyframes st-jog-pump {
+  from { transform: rotate(14deg); }
+  to { transform: rotate(-14deg); }
+}
+.st-jog-leg {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: st-jog-kick 0.6s ease-in-out infinite;
+}
+.st-jog-leg.st-jog-b { animation-delay: -0.3s; }
+.st-jog-arm {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: st-jog-pump 0.3s ease-in-out infinite alternate;
+}
+.st-jog-arm.st-jog-b { animation-delay: -0.3s; }
+.st-jog-body { animation-duration: 0.15s; }
+
+/* ── Cyclist ────────────────────────────────────────── */
+/* Each leg bends and straightens from the hip as its pedal comes round,
+   the two legs half a turn apart. */
+@keyframes st-cyc-pedal {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.68); }
+}
+.st-cyc-leg {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: st-cyc-pedal 0.8s ease-in-out infinite;
+}
+.st-cyc-leg.st-cyc-b { animation-delay: -0.4s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-jog-leg, .st-jog-arm, .st-cyc-leg { animation: none; }
+  .st-jog-leg.st-jog-a, .st-cyc-leg.st-cyc-a { transform: scaleY(0.8); }
+}
+
+/* ── Police lights ──────────────────────────────────── */
+/* The PoliceCarAsset prototype's double-burst: red flashes twice, then blue
+   twice, each lamp snapping between lit and nearly dark. The lit lens is only
+   drawn while the lights are on; a dim lens is always drawn beneath it. */
+@keyframes st-pc-red {
+  0%, 12% { opacity: 1; }
+  12%, 25% { opacity: 0.07; }
+  25%, 37% { opacity: 1; }
+  37%, 100% { opacity: 0.07; }
+}
+@keyframes st-pc-blue {
+  0%, 50% { opacity: 0.07; }
+  50%, 62% { opacity: 1; }
+  62%, 75% { opacity: 0.07; }
+  75%, 87% { opacity: 1; }
+  87%, 100% { opacity: 0.07; }
+}
+.st-pc-red { fill: #ff2a3d; filter: drop-shadow(0 0 7px #ff2a3d); animation: st-pc-red 0.8s steps(1) infinite; }
+.st-pc-blue { fill: #2f74ff; filter: drop-shadow(0 0 7px #2f74ff); animation: st-pc-blue 0.8s steps(1) infinite; }
+.st-pc-red.st-pc-alt, .st-pc-blue.st-pc-alt { animation-delay: 0.1s; }
+.st-pc-glow-red { animation: st-pc-red 0.8s steps(1) infinite; }
+.st-pc-glow-blue { animation: st-pc-blue 0.8s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .st-pc-red, .st-pc-blue, .st-pc-glow-red, .st-pc-glow-blue { animation-duration: 3s; }
+}
+
+/* ── Ambulance and tow truck lamps ──────────────────── */
+/* The ambulance's white lamps flash in the police double-burst's blue half,
+   so they answer its red lamps out of phase. */
+.st-amb-white { fill: #ffffff; filter: drop-shadow(0 0 7px #ffffff); animation: st-pc-blue 0.8s steps(1) infinite; }
+.st-amb-white.st-pc-alt { animation-delay: 0.1s; }
+@media (prefers-reduced-motion: reduce) {
+  .st-amb-white { animation-duration: 3s; }
+}
+
 /* ── Traffic Signal Head ────────────────────────────── */
 /* The signal is SimpleRT's TrafficLight component, so it is DOM rather than
    SVG and has to ride on top of the stage. Its transform mirrors
@@ -172,6 +282,19 @@
   background: #27ae60;
   box-shadow: 0 0 20px 6px rgba(39, 174, 96, 0.5), inset 0 2px 5px rgba(255, 255, 255, 0.28);
 }
+/* Flashing yellow: the lit yellow lamp snaps between lit and its dark lens,
+   at the same 1 s beat as the other warning lamps. */
+@keyframes st-signal-flash {
+  0%, 49% {
+    background: #f5c518;
+    box-shadow: 0 0 22px 7px rgba(245, 197, 24, 0.6), inset 0 2px 5px rgba(255, 255, 255, 0.35);
+  }
+  50%, 100% {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+  }
+}
+.st-signal-flashing .rt-lamp-yellow.rt-lamp-on { animation: st-signal-flash 1s steps(1, end) infinite; }
 
 /* ── Prompt ─────────────────────────────────────────── */
 /* Fixed height so the buttons never shift as the prompt text swaps. */
