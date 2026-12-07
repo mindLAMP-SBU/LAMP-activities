@@ -89,7 +89,7 @@ const COLORS = {
     roadStripes: "yellow",
     car: "#3f7ef3",
     car2: "#f3423f",
-    car3: "#9b59b6",
+    car3: "#fff711",
     warning: "rgba(213, 32, 39, 0.9)",
     crash: "rgba(213, 32, 39, 0.5)",
     hint: "rgba(30, 30, 35, 0.75)",
