@@ -77,6 +77,10 @@ interface GameCanvasProps {
     windingHintText: string;
     onEvent?: (event: GameEvent) => void;
     onGameOver?: (result: GameResult) => void;
+    /** While true the game is frozen: nothing moves or is redrawn. */
+    paused?: boolean;
+    /** Scales how far the car turns for a given tilt (1 = normal). Doesn't affect speed. */
+    steeringMultiplier?: number;
 }
 
 const COLORS = {
@@ -111,7 +115,7 @@ interface CarActor {
 
 const randBetween = ([min, max]: [number, number]) => min + Math.random() * (max - min);
 
-const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rotation, pitch, rounds, warningText, windingHintText, onEvent, onGameOver }) => {
+const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rotation, pitch, rounds, warningText, windingHintText, onEvent, onGameOver, paused = false, steeringMultiplier = 1 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
     // Read through refs so the game loop doesn't restart when these change
@@ -125,6 +129,10 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
     onEventRef.current = onEvent;
     const onGameOverRef = useRef(onGameOver);
     onGameOverRef.current = onGameOver;
+    const pausedRef = useRef(paused);
+    pausedRef.current = paused;
+    const steeringMultiplierRef = useRef(steeringMultiplier);
+    steeringMultiplierRef.current = steeringMultiplier;
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -296,7 +304,9 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
 
 
         const update = () => {
-            const rad = (-1 * rotation.current * Math.PI) / 180;
+            // Clamp so a high sensitivity can't turn the car sideways or backwards
+            const steer = Math.max(-90, Math.min(90, rotation.current * steeringMultiplierRef.current));
+            const rad = (-1 * steer * Math.PI) / 180;
             const cos = Math.cos(rad);
             const sin = Math.sin(rad);
             s.angle = rad;
@@ -534,9 +544,29 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
 
         let animationId: number;
         let lastTime = performance.now();
+        // When the current pause began, or null while running
+        let pausedAt: number | null = null;
 
         const loop = (now: number) => {
             animationId = requestAnimationFrame(loop);
+
+            if (pausedRef.current)
+            {
+                if (pausedAt === null)
+                    pausedAt = now;
+                return;
+            }
+            if (pausedAt !== null)
+            {
+                // Shift wall-clock timers so time spent paused doesn't count
+                const pausedFor = now - pausedAt;
+                s.roundStartedAt += pausedFor;
+                if (s.over)
+                    s.overAt += pausedFor;
+                pausedAt = null;
+                lastTime = now;
+                return;
+            }
 
             const elapsed = now - lastTime;
             if (elapsed < FRAME_INTERVAL) return;

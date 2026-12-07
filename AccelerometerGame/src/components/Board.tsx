@@ -2,17 +2,18 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowLeft,
-  faHome,
-  faArrowRight,
+  faPause,
 } from "@fortawesome/free-solid-svg-icons";
 import { InstructionModal } from "./InstructionModal";
 import { Questionnaire } from "./Questionnaire";
 import { Summary } from "./Summary";
+import { PauseMenu } from "./PauseMenu";
 import useDeviceMotion, { MotionSample } from "../hooks/useDeviceMotion";
 import i18n from "../i18n";
 import "./Board.css";
 import GameCanvas, { GameEvent, GameResult, MAX_TILT_DEG } from "./GameCanvas";
 import { buildRounds } from "../game/rounds";
+import { DEFAULT_STEERING_LEVEL, STEERING_LEVELS } from "../game/steering";
 import useOrientationLock, { getScreenAngle, tryNativeLock } from "../hooks/useOrientationLock";
 
 
@@ -66,12 +67,19 @@ const Board: React.FC<Props> = ({ data }) => {
   const [phase, setPhase] = useState<Phase>("instructions");
   // True once devicemotion is known not to work this session (unsupported, denied, or no data)
   const [motionFailed, setMotionFailed] = useState(false);
+  // True while the pause menu is open; the game stays mounted but frozen
+  const [paused, setPaused] = useState(false);
+  // Steering sensitivity chosen in the pause menu; lasts for this session only
+  const [steeringLevel, setSteeringLevel] = useState(DEFAULT_STEERING_LEVEL);
 
   // refs
   const startedAtRef = useRef(0);
   const eventsRef = useRef<GameEvent[]>([]);
   const resultRef = useRef<GameResult | null>(null);
   const endedAtRef = useRef(0);
+  // When the current pause began, and total time spent paused, in ms
+  const pausedAtRef = useRef(0);
+  const pausedMsRef = useRef(0);
   const theta = useRef(0);
   // Forward/back tilt in degrees relative to how the phone was held at start
   // (positive = tilted forward). Derived from gravity, so it doesn't drift.
@@ -216,6 +224,8 @@ const Board: React.FC<Props> = ({ data }) => {
     eventsRef.current = [];
     resultRef.current = null;
     endedAtRef.current = 0;
+    pausedMsRef.current = 0;
+    setPaused(false);
     pitchCalibRef.current = { filtered: null, neutral: null, startedAt: 0, sign: 1 };
     gotMotionRef.current = false;
     setMotionFailed(false);
@@ -236,14 +246,28 @@ const Board: React.FC<Props> = ({ data }) => {
   const handleGameOver = useCallback((result: GameResult) => {
     resultRef.current = result;
     endedAtRef.current = Date.now();
+    setPaused(false);
     setPhase("summary");
+  }, []);
+
+  const handlePause = useCallback(() => {
+    if (phase !== "playing" || paused) return;
+    pausedAtRef.current = Date.now();
+    setPaused(true);
+  }, [phase, paused]);
+
+  const handleResume = useCallback(() => {
+    pausedMsRef.current += Date.now() - pausedAtRef.current;
+    // The gyro keeps integrating while paused, so re-centre steering
+    theta.current = 0;
+    setPaused(false);
   }, []);
 
   // send results via mindlamp api
   const sendResults = useCallback(
     (questionnaire: any) => {
       const duration = startedAtRef.current
-        ? Date.now() - startedAtRef.current
+        ? Date.now() - startedAtRef.current - pausedMsRef.current
         : 0;
 
       const result = resultRef.current;
@@ -297,8 +321,8 @@ const Board: React.FC<Props> = ({ data }) => {
           <FontAwesomeIcon icon={faArrowLeft} />
         </span>
         {i18n.t("GAME")}
-        <span className="home-link" onClick={() => post({ clickBack: true })}>
-          <FontAwesomeIcon icon={faHome} />
+        <span className="home-link" onClick={handlePause}>
+          <FontAwesomeIcon icon={faPause} />
         </span>
       </div>
 
@@ -326,9 +350,20 @@ const Board: React.FC<Props> = ({ data }) => {
               windingHintText={i18n.t("WINDING_HINT")}
               onEvent={handleGameEvent}
               onGameOver={handleGameOver}
+              paused={paused}
+              steeringMultiplier={STEERING_LEVELS[steeringLevel].multiplier}
             />
           )}
         </div>
+      )}
+
+      {/* Pause menu, outside .activity-area so its taps don't re-centre steering */}
+      {phase === "playing" && paused && (
+        <PauseMenu
+          onResume={handleResume}
+          steeringLevel={steeringLevel}
+          onSteeringLevelChange={setSteeringLevel}
+        />
       )}
 
       {/* Summary */}
@@ -338,7 +373,7 @@ const Board: React.FC<Props> = ({ data }) => {
             roundsCompleted={resultRef.current.roundsCompleted}
             rounds={roundCount}
             illegalCrossings={resultRef.current.violations}
-            durationMs={endedAtRef.current - startedAtRef.current}
+            durationMs={endedAtRef.current - startedAtRef.current - pausedMsRef.current}
             reason={resultRef.current.reason}
             onContinue={finishActivity}
           />

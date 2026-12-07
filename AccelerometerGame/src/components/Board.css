@@ -114,6 +114,45 @@
   background: #B01A20;
 }
 
+/* ── Pause Menu ───────────────────────────────────── */
+.pause-setting-label {
+  text-align: center;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.pause-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.pause-stepper-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: #D52027;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pause-stepper-btn:hover,
+.pause-stepper-btn:active,
+.pause-stepper-btn:focus {
+  background: #B01A20 !important;
+}
+.pause-stepper-btn:disabled {
+  background: #D52027 !important;
+  opacity: 0.35;
+}
+.pause-stepper-value {
+  min-width: 120px;
+  text-align: center;
+  font-weight: 700;
+}
+
 /* ── Questionnaire Modal ──────────────────────────── */
 .questionnaire-modal-header {
   background: #D52027;
