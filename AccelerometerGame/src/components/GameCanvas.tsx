@@ -30,12 +30,15 @@ const SPEED_EASE = 0.05 // Fraction of the gap to the target speed closed each f
 
 // Traffic tuning
 const ONCOMING_SPEED = -1.0
-const ONCOMING_INTERVAL_FRAMES: [number, number] = [3 * FPS, 8 * FPS]
+const ONCOMING_INTERVAL_FRAMES: [number, number] = [6 * FPS, 14 * FPS]
 const PASS_MARGIN = 10 // How far past the lead car the player must be to count a pass
+// An oncoming car is "clearly visible" once it is fully on screen with this much room above it, in px
+const VISIBLE_MARGIN = 20
+const RISKY_WARNING_MIN_FRAMES = 2 * FPS // The risky-pass warning stays up at least this long
 const GAME_OVER_DELAY_MS = 1500
 const WINDING_HINT_MS = 3000 // How long the winding-road hint stays on screen
 
-export type GameEventType = "pass" | "winding" | "illegal_crossing" | "crash";
+export type GameEventType = "pass" | "winding" | "illegal_crossing" | "risky_pass" | "crash";
 export type GameOverReason = "complete" | "lead" | "oncoming" | "tree";
 
 /** How well the player held their lane through a winding round. */
@@ -60,6 +63,8 @@ export interface GameResult {
     passes: number;
     roundsCompleted: number;
     violations: number;
+    /** Times the player pulled into the oncoming lane while an oncoming car was clearly visible. */
+    riskyPasses: number;
     /** One entry per completed winding round. */
     winding: (WindingStats & { round: number })[];
 }
@@ -73,6 +78,8 @@ interface GameCanvasProps {
     rounds: Round[];
     /** Shown in the bottom-right while the player is over a double yellow line. */
     warningText: string;
+    /** Shown in the bottom-right after pulling out to pass with an oncoming car in view. */
+    riskyPassText: string;
     /** Shown at the top for a few seconds when a winding round starts. */
     windingHintText: string;
     onEvent?: (event: GameEvent) => void;
@@ -115,7 +122,7 @@ interface CarActor {
 
 const randBetween = ([min, max]: [number, number]) => min + Math.random() * (max - min);
 
-const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rotation, pitch, rounds, warningText, windingHintText, onEvent, onGameOver, paused = false, steeringMultiplier = 1 }) => {
+const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rotation, pitch, rounds, warningText, riskyPassText, windingHintText, onEvent, onGameOver, paused = false, steeringMultiplier = 1 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
     // Read through refs so the game loop doesn't restart when these change
@@ -123,6 +130,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
     roundsRef.current = rounds;
     const warningTextRef = useRef(warningText);
     warningTextRef.current = warningText;
+    const riskyPassTextRef = useRef(riskyPassText);
+    riskyPassTextRef.current = riskyPassText;
     const windingHintTextRef = useRef(windingHintText);
     windingHintTextRef.current = windingHintText;
     const onEventRef = useRef(onEvent);
@@ -184,6 +193,11 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
             violations: 0,
             illegal: false,
             offRoad: false,
+            riskyPasses: 0,
+            wasOverCenter: false,
+            // Risky-pass warning: shown while `riskyActive` and over the centre line, or while frames remain
+            riskyActive: false,
+            riskyFrames: 0,
             over: null as GameOverReason | null,
             overAt: 0,
             reported: false,
@@ -203,6 +217,13 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
 
         const currentRound = () => roundsRef.current[s.roundIndex];
 
+        // True if an oncoming car is fully on screen (plus a margin) and still ahead of the player
+        const oncomingClearlyVisible = () => s.cars.some((car) => {
+            if (car.kind !== "oncoming") return false;
+            const top = toScreenY(car.z);
+            return top >= VISIBLE_MARGIN && top + CAR_LENGTH <= s.y;
+        });
+
         const emit = (type: GameEventType, detail?: string, stats?: WindingStats) => {
             onEventRef.current?.({ type, t: Date.now(), round: s.roundIndex + 1, detail, stats });
         };
@@ -212,6 +233,9 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
             s.overAt = performance.now();
             s.illegal = false;
             s.offRoad = false;
+            s.wasOverCenter = false;
+            s.riskyActive = false;
+            s.riskyFrames = 0;
             if (reason !== "complete") emit("crash", reason);
         };
 
@@ -403,6 +427,21 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
             }
             s.illegal = illegal;
 
+            // Pulling out to pass while an oncoming car is clearly visible is a risky pass
+            if (overCenter && !s.wasOverCenter && currentRound().type === RoundType.Pass && oncomingClearlyVisible())
+            {
+                s.riskyPasses += 1;
+                emit("risky_pass");
+                vibrate();
+                s.riskyActive = true;
+                s.riskyFrames = RISKY_WARNING_MIN_FRAMES;
+            }
+            s.wasOverCenter = overCenter;
+            if (!overCenter)
+                s.riskyActive = false;
+            if (s.riskyFrames > 0)
+                s.riskyFrames -= 1;
+
             // Leaving the road gives a haptic tap
             const offRoad = playerPoly.some((pt) => Math.abs(pt.x - roadXAtY(pt.y)) > ROAD_WIDTH / 2);
             if (offRoad && !s.offRoad)
@@ -466,7 +505,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
         };
 
         // Rounded label: bottom-right for rule warnings, top-centre for round hints
-        const drawBanner = (text: string, position: "bottom-right" | "top-center", color: string) => {
+        // `row` stacks banners upward from the bottom so simultaneous warnings don't overlap
+        const drawBanner = (text: string, position: "bottom-right" | "top-center", color: string, row = 0) => {
             const padding = 8;
             const margin = 10;
             const radius = 8;
@@ -474,7 +514,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
             const w = ctx.measureText(text).width + padding * 2;
             const h = 13 + padding * 2;
             const x = position === "bottom-right" ? width - margin - w : (width - w) / 2;
-            const y = position === "bottom-right" ? height - margin - h : margin;
+            const y = position === "bottom-right" ? height - margin - h - row * (h + 6) : margin;
 
             ctx.fillStyle = color;
             ctx.beginPath();
@@ -490,7 +530,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
             ctx.textBaseline = "middle";
             ctx.fillText(text, x + padding, y + h / 2);
         };
-        const drawWarning = (text: string) => drawBanner(text, "bottom-right", COLORS.warning);
+        const drawWarning = (text: string, row = 0) => drawBanner(text, "bottom-right", COLORS.warning, row);
         const drawHint = (text: string) => drawBanner(text, "top-center", COLORS.hint);
 
         const draw = () => {
@@ -537,6 +577,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
 
             if (s.illegal)
                 drawWarning(warningTextRef.current);
+            if (!s.over && (s.riskyActive || s.riskyFrames > 0))
+                drawWarning(riskyPassTextRef.current, s.illegal ? 1 : 0);
 
             if (!s.over && currentRound().type === RoundType.Winding && performance.now() - s.roundStartedAt < WINDING_HINT_MS)
                 drawHint(windingHintTextRef.current);
@@ -587,6 +629,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
                     passes: s.passes,
                     roundsCompleted: s.roundsCompleted,
                     violations: s.violations,
+                    riskyPasses: s.riskyPasses,
                     winding: s.windingStats,
                 });
             }

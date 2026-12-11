@@ -299,6 +299,7 @@ const Board: React.FC<Props> = ({ data }) => {
           passes: result?.passes ?? 0,
           winding: result?.winding ?? [],
           illegal_crossings: result?.violations ?? 0,
+          risky_passes: result?.riskyPasses ?? 0,
           crashed: crashWith !== null,
           crash_with: crashWith,
           questionnaire,
@@ -347,6 +348,7 @@ const Board: React.FC<Props> = ({ data }) => {
               width={orientationLock.size.w}
               rounds={rounds}
               warningText={i18n.t("WARNING_DOUBLE_YELLOW")}
+              riskyPassText={i18n.t("WARNING_RISKY_PASS")}
               windingHintText={i18n.t("WINDING_HINT")}
               onEvent={handleGameEvent}
               onGameOver={handleGameOver}
@@ -373,6 +375,7 @@ const Board: React.FC<Props> = ({ data }) => {
             roundsCompleted={resultRef.current.roundsCompleted}
             rounds={roundCount}
             illegalCrossings={resultRef.current.violations}
+            riskyPasses={resultRef.current.riskyPasses}
             durationMs={endedAtRef.current - startedAtRef.current - pausedMsRef.current}
             reason={resultRef.current.reason}
             onContinue={finishActivity}

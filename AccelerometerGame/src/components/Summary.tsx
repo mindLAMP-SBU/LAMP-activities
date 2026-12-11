@@ -7,6 +7,7 @@ interface Props {
   roundsCompleted: number;
   rounds: number;
   illegalCrossings: number;
+  riskyPasses: number;
   durationMs: number;
   reason: GameOverReason;
   onContinue(): void;
@@ -28,7 +29,7 @@ const formatDuration = (ms: number) => {
 };
 
 /** End-of-game feedback shown before the questionnaire. */
-export const Summary: React.FC<Props> = ({ roundsCompleted, rounds, illegalCrossings, durationMs, reason, onContinue }) => (
+export const Summary: React.FC<Props> = ({ roundsCompleted, rounds, illegalCrossings, riskyPasses, durationMs, reason, onContinue }) => (
   <Modal
     show={true}
     animation={false}
@@ -54,12 +55,19 @@ export const Summary: React.FC<Props> = ({ roundsCompleted, rounds, illegalCross
           <div className="summary-stat-label">{i18n.t("ILLEGAL_CROSSINGS")}</div>
         </div>
         <div className="summary-stat">
+          <div className="summary-stat-value">{riskyPasses}</div>
+          <div className="summary-stat-label">{i18n.t("RISKY_PASSES")}</div>
+        </div>
+        <div className="summary-stat">
           <div className="summary-stat-value">{formatDuration(durationMs)}</div>
           <div className="summary-stat-label">{i18n.t("DURATION")}</div>
         </div>
       </div>
       {illegalCrossings > 0 && (
         <div className="summary-tip">{i18n.t("SUMMARY_TIP_DOUBLE_YELLOW")}</div>
+      )}
+      {riskyPasses > 0 && (
+        <div className="summary-tip">{i18n.t("SUMMARY_TIP_RISKY_PASS")}</div>
       )}
     </Modal.Body>
     <Modal.Footer className="instruction-modal-footer">

@@ -12,8 +12,12 @@ const resources = {
         "Rotate your phone into the landscape position before pressing start. ",
       INSTRUCTIONS_2: "Rotate your phone to steer, and tilt it forward or back to speed up or slow down. " +
         "Pass the car in front of you, but only cross the centre line where it is dashed, never over a double yellow line. " +
+        "Only pull out to pass when no oncoming car is in sight. " +
         "On winding stretches, steer to keep your car in the middle of your lane.",
       WARNING_DOUBLE_YELLOW: "No passing on a double yellow line!",
+      WARNING_RISKY_PASS: "Oncoming car! Only pass when the lane is clear",
+      RISKY_PASSES: "Risky passes",
+      SUMMARY_TIP_RISKY_PASS: "Tip: wait until no oncoming car is in sight before pulling out to pass.",
       WINDING_HINT: "Winding road! Stay in the middle of your lane",
       ROUNDS: "Rounds",
       SUMMARY: "Summary",
