@@ -3,8 +3,8 @@ import Car from "../icons/Car";
 import { svgToRaster } from "../utils/svgToRaster";
 import Tree from "src/icons/Tree";
 import { Point, polygonsIntersect, rectPoints } from "../game/collision";
-import { createZones, Curve, drawCenterLine, fillAlongRoad, isDoubleBetween, LineZone, roadOffset, updateZones } from "../game/road";
-import { Round, RoundType } from "../game/rounds";
+import { createZones, Curve, drawCenterLine, fillAlongRoad, isDoubleBetween, LineZone, roadOffset, updateZones, ZoneLengths } from "../game/road";
+import { CurveParams, PassParams, Round, RoundType } from "../game/rounds";
 import { vibrate } from "../utils/haptics";
 
 const FPS = 60;
@@ -37,6 +37,12 @@ const VISIBLE_MARGIN = 20
 const RISKY_WARNING_MIN_FRAMES = 2 * FPS // The risky-pass warning stays up at least this long
 const GAME_OVER_DELAY_MS = 1500
 const WINDING_HINT_MS = 3000 // How long the winding-road hint stays on screen
+// No passing on bends: dashed sections have zero length, so the centre line is all double yellow
+const WINDING_ZONE_LENGTHS: ZoneLengths = { doubleLength: [400, 900], dashedLength: [0, 0] }
+
+/** Centre-line section lengths to generate while `round` is being played. */
+const zoneLengths = (round: Round): ZoneLengths =>
+    round.type === RoundType.Pass ? round.parameters as PassParams : WINDING_ZONE_LENGTHS
 
 export type GameEventType = "pass" | "winding" | "illegal_crossing" | "risky_pass" | "crash";
 export type GameOverReason = "complete" | "lead" | "oncoming" | "tree";
@@ -248,12 +254,11 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
                 case RoundType.Pass: {
                     // The first lead car starts on screen; later ones appear just above it
                     const z = index === 0 ? s.distance + height * 0.6 : zTop() + CAR_LENGTH + 20;
-                    s.cars.push({ kind: "lead", dx: RIGHT_LANE_DX, z, speed: round.leadSpeed });
+                    s.cars.push({ kind: "lead", dx: RIGHT_LANE_DX, z, speed: (round.parameters as PassParams).leadSpeed });
                     break;
                 }
                 case RoundType.Winding: {
-                    const curve = round.curve;
-                    if (!curve) break;
+                    const curve = round.parameters as CurveParams;
                     // Begin the bends just off screen so they scroll in smoothly
                     const start = zTop() + height;
                     // Cut the markings already generated at the bend, so the winding round's
@@ -278,7 +283,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
                 startRound(s.roundIndex + 1);
         };
 
-        s.zones = createZones(s.distance, currentRound().doubleLength);
+        s.zones = createZones(s.distance, zoneLengths(currentRound()).doubleLength);
         startRound(0);
 
         // Assets
@@ -371,7 +376,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ width = 640, height = 480, rota
 
             // Move world
             s.distance += s.speedY;
-            updateZones(s.zones, s.distance - height, zTop() + height, currentRound());
+            updateZones(s.zones, s.distance - height, zTop() + height, zoneLengths(currentRound()));
             s.curves = s.curves.filter((c) => c.end >= s.distance - height);
 
             for (let actor of s.environmentActors)

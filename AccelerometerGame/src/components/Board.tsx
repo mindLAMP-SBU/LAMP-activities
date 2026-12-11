@@ -12,7 +12,7 @@ import useDeviceMotion, { MotionSample } from "../hooks/useDeviceMotion";
 import i18n from "../i18n";
 import "./Board.css";
 import GameCanvas, { GameEvent, GameResult, MAX_TILT_DEG } from "./GameCanvas";
-import { buildRounds } from "../game/rounds";
+import { parseRounds } from "../game/rounds";
 import { DEFAULT_STEERING_LEVEL, STEERING_LEVELS } from "../game/steering";
 import useOrientationLock, { getScreenAngle, tryNativeLock } from "../hooks/useOrientationLock";
 
@@ -58,10 +58,8 @@ const Board: React.FC<Props> = ({ data }) => {
   const language =
     settings.current.language ?? data.configuration?.language ?? data.language ?? "en-US";
 
-  // Number of rounds in the game, and the rounds the gameplay loop plays through in order
-  const roundCount: number = settings.current.rounds ?? 3;
-  const rounds = useMemo(() => buildRounds(roundCount), [roundCount]);
-  // TODO: temporary. Replace roundCount in settings with full round object. 
+  // The rounds the gameplay loop plays through in order
+  const rounds = useMemo(() => parseRounds(settings.current.rounds), []);
 
   // state
   const [phase, setPhase] = useState<Phase>("instructions");
@@ -294,7 +292,7 @@ const Board: React.FC<Props> = ({ data }) => {
         done: true,
         static_data: {
           duration,
-          rounds: roundCount,
+          rounds: rounds.length,
           rounds_completed: result?.roundsCompleted ?? 0,
           passes: result?.passes ?? 0,
           winding: result?.winding ?? [],
@@ -310,7 +308,7 @@ const Board: React.FC<Props> = ({ data }) => {
         ],
       });
     },
-    [post, roundCount]
+    [post, rounds.length]
   );
 
   
@@ -373,7 +371,7 @@ const Board: React.FC<Props> = ({ data }) => {
         <div className="activity-area">
           <Summary
             roundsCompleted={resultRef.current.roundsCompleted}
-            rounds={roundCount}
+            rounds={rounds.length}
             illegalCrossings={resultRef.current.violations}
             riskyPasses={resultRef.current.riskyPasses}
             durationMs={endedAtRef.current - startedAtRef.current - pausedMsRef.current}
